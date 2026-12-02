@@ -269,7 +269,7 @@ export function quotationMap(f, total, price, qty, dp) {
     "{{DEVICE}}": f.deviceLabel || f.device || "", "{{ACCOUNT}}": f.account, "{{CITY}}": f.city,
     "{{EMP_CODE}}": f.empCode, "{{PRICE}}": fmt(price), "{{QTY}}": String(qty),
     "{{TOTAL_PRICE}}": fmt(total), "{{TOTAL_PRICE_WORDS}}": wordsSAR(total),
-    "{{DOWN_PAYMENT}}": `${Math.floor(dp)}%`, "{{REMAINING_PERCENT}}": `${Math.floor(100 - dp)}%`,
+    "{{DOWN_PAYMENT}}": `${+dp.toFixed(2)}%`, "{{REMAINING_PERCENT}}": `${+(100 - dp).toFixed(2)}%`,
     "{{INSTALLMENTS}}": f.installments || "", "{{DATE}}": longDate(f.date), "{{NOTES}}": f.notes || "",
     "{{SERIAL}}": f.serial, "{{EMP_NAME}}": f.empName, "{{EMP_PHONE}}": f.empPhone,
   };

@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=9";
-import * as D from "./data.js?v=9";
-import * as E from "./engine.js?v=9";
-import { APP_VERSION } from "./config.js?v=9";
-import { drawPdf } from "./pdfdraw.js?v=9";
+import { getBackend } from "./backend.js?v=10";
+import * as D from "./data.js?v=10";
+import * as E from "./engine.js?v=10";
+import { APP_VERSION } from "./config.js?v=10";
+import { drawPdf } from "./pdfdraw.js?v=10";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -130,12 +130,32 @@ function termsFields(st) {
   <div class="row"><div><label>City</label><input id="city" value="${esc(st.city)}"></div>
     <div><label>Date</label><input id="date" type="date" value="${esc(st.date)}"></div></div>
   <label>Down payment %</label><div class="chips" id="dp"></div>
+  <input id="dpOther" class="other" inputmode="decimal" placeholder="Type the down payment %, e.g. 35" hidden>
   <label>Installments (months)</label><div class="chips" id="ins"></div>
+  <input id="insOther" class="other" inputmode="numeric" placeholder="Type the number of months, e.g. 9" hidden>
   <label>Notes (optional)</label><textarea id="notes" rows="3" style="min-height:80px">${esc(st.notes)}</textarea>`;
 }
+/* ready-made choices + "Other" that opens a box to type any value */
+function chipsOther(el, input, values, st, key) {
+  const custom = !values.includes(String(st[key]));
+  chips(el, [...values, "Other"], custom ? "Other" : st[key], v => {
+    if (v === "Other") { input.hidden = false; input.focus(); st[key] = input.value.trim(); }
+    else { input.hidden = true; st[key] = v; }
+  });
+  if (custom) { input.hidden = false; input.value = st[key]; }
+  input.addEventListener("input", () => { st[key] = input.value.trim(); });
+}
+function checkTerms(st) {
+  const dp = Number(String(st.dp).replace(/[%\s]/g, "").replace(",", "."));
+  if (st.dp === "" || !Number.isFinite(dp) || dp < 0 || dp > 100) return "Down payment must be a number from 0 to 100.";
+  const ins = Number(String(st.ins).trim());
+  if (st.ins === "" || !Number.isInteger(ins) || ins < 0 || ins > 120) return "Installments must be whole months (0 to 120).";
+  st.dp = String(dp); st.ins = String(ins);
+  return "";
+}
 function bindTerms(st) {
-  chips($("#dp"), ["0", "10", "20", "30", "40", "50"], st.dp, v => (st.dp = v));
-  chips($("#ins"), ["0", "6", "12", "15", "18", "24"], st.ins, v => (st.ins = v));
+  chipsOther($("#dp"), $("#dpOther"), ["0", "10", "20", "30", "40", "50"], st, "dp");
+  chipsOther($("#ins"), $("#insOther"), ["0", "6", "12", "15", "18", "24"], st, "ins");
   const keep = () => { st.account = $("#acc").value.trim(); st.city = $("#city").value.trim(); st.date = $("#date").value; st.notes = $("#notes").value.trim(); };
   ["#acc", "#city", "#date", "#notes"].forEach(s => $(s).addEventListener("input", keep));
   return keep;
@@ -160,6 +180,7 @@ screens.quote = (st = { step: 1, device: null, account: "", city: "", date: toda
       try { if (E.parseAmount(st.price) <= 0) throw new Error("Enter the price."); E.parseQty(st.qty); }
       catch (e) { return toast(e.message, true); }
       if (!st.account) return toast("Enter the client name.", true);
+      const bad = checkTerms(st); if (bad) return toast(bad, true);
       st.step = 3; screens.quote(st);
     };
   } else {
@@ -238,7 +259,9 @@ screens.pkg = (st = { step: 1, sel: {}, account: "", city: "", date: today(), dp
     view.innerHTML = `${steps(2, 3)}<h2>Client and payment</h2>${termsFields(st)}`;
     const keep = bindTerms(st);
     bar(`<button class="btn" id="next">Review</button>`).querySelector("#next").onclick = () => {
-      keep(); if (!st.account) return toast("Enter the client name.", true); st.step = 3; screens.pkg(st); };
+      keep(); if (!st.account) return toast("Enter the client name.", true);
+      const bad = checkTerms(st); if (bad) return toast(bad, true);
+      st.step = 3; screens.pkg(st); };
   } else {
     const rows = Object.entries(st.sel).map(([id, s]) => { const d = devs.find(x => x.id === id);
       return { id, label: label(d), desc: d.desc || "", price: E.parseAmount(s.price), qty: E.parseQty(s.qty) }; });
