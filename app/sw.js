@@ -1,6 +1,6 @@
 /* Offline support: the app itself is cached; forms and lists are cached by data.js */
-const SHELL = "eagle-shell-v10";
-const FILES = ["./", "index.html", "css/app.css", "manifest.json", "icons/icon-192.png",
+const SHELL = "eagle-shell-v11";
+const FILES = ["./", "index.html", "css/app.css", "manifest.json", "icons/icon-192.png", "img/logo.webp",
   "js/app.js", "js/engine.js", "js/data.js", "js/backend.js", "js/config.js",
   "lib/jszip.min.js", "lib/qrcode.js", "lib/xlsx.mini.min.js",
   "lib/firebase-app.js", "lib/firebase-auth.js", "lib/firebase-firestore.js",

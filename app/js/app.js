@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=10";
-import * as D from "./data.js?v=10";
-import * as E from "./engine.js?v=10";
-import { APP_VERSION } from "./config.js?v=10";
-import { drawPdf } from "./pdfdraw.js?v=10";
+import { getBackend } from "./backend.js?v=11";
+import * as D from "./data.js?v=11";
+import * as E from "./engine.js?v=11";
+import { APP_VERSION } from "./config.js?v=11";
+import { drawPdf } from "./pdfdraw.js?v=11";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -63,9 +63,9 @@ function go(name, ...args) { bar(null); window.scrollTo(0, 0); screens[name](...
 
 /* ═════════════════════════ LOGIN ═════════════════════════ */
 screens.login = () => {
-  header("Eagle Generator");
+  header("DEKA Eagle Generator V:17.0 Pro");
   view.innerHTML = `<div class="login">
-    <img src="${D.logoUrl}" alt="" onerror="this.remove()">
+    <img src="img/logo.webp" alt="DEKA" onerror="this.src='${D.logoUrl}'">
     <div class="card">
       <label for="em">E-mail</label><input id="em" type="email" autocomplete="username" inputmode="email" placeholder="name@company.com">
       <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
@@ -73,7 +73,7 @@ screens.login = () => {
       <button class="btn" id="go" style="width:100%">Sign in</button>
       <p class="small center" style="padding:12px 0 0"><a href="#" id="forgot">Forgot password?</a></p>
     </div>
-    <p class="small muted center" style="padding:6px 0">No account? Ask the admin to create one.<br>Eagle Generator ${APP_VERSION}${B.demo ? " · DEMO" : ""}</p>
+    <p class="small muted center" style="padding:6px 0">No account? Ask the admin to create one.<br>DEKA Eagle Generator V:17.0 Pro${B.demo ? " · DEMO" : ""}</p>
   </div>`;
   const doLogin = async () => {
     const em = $("#em").value.trim(), pw = $("#pw").value;
@@ -91,9 +91,10 @@ screens.login = () => {
 
 /* ═════════════════════════ HOME ═════════════════════════ */
 screens.home = () => {
-  header("Eagle Generator");
+  header("DEKA Eagle Generator V:17.0 Pro");
   const admin = prof.role === "admin";
   view.innerHTML = `
+    <img class="home-logo" src="img/logo.webp" alt="DEKA" onerror="this.remove()">
     <div class="hello">Hello, <b>${esc(prof.name || me.email)}</b>${prof.empCode ? ` <span class="pill">${esc(prof.empCode)}</span>` : ""}</div>
     ${!prof.empCode || !prof.phone ? `<div class="note">Please complete your profile (Emp Code, phone) – they are printed on quotations. <a href="#" id="fix">Open profile</a></div>` : ""}
     <div class="tiles" style="margin-top:12px">
@@ -552,7 +553,7 @@ screens.adduser = () => {
     try {
       await B.createUser(em, pw, { name: nm, empCode: $("#code").value.trim().toUpperCase(), phone: $("#ph").value.trim(), role: $("#adm").checked ? "admin" : "user" });
       busy(false);
-      const msg = `Eagle Generator\nLink: ${location.origin + location.pathname}\nE-mail: ${em}\nPassword: ${pw}\n(Change it in Profile after the first login.)`;
+      const msg = `DEKA Eagle Generator V:17.0 Pro\nLink: ${location.origin + location.pathname}\nE-mail: ${em}\nPassword: ${pw}\n(Change it in Profile after the first login.)`;
       view.innerHTML = `<div class="done"><div class="big">✅</div><h2 style="text-align:center">Account created</h2></div>
         <div class="card"><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(msg)}</pre></div>`;
       bar(`<button class="btn sec" id="b">Users</button><button class="btn green" id="s">Send to employee</button>`);
