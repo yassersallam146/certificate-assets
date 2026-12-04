@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=13";
-import * as D from "./data.js?v=13";
-import * as E from "./engine.js?v=13";
-import { APP_VERSION } from "./config.js?v=13";
-import { drawPdf } from "./pdfdraw.js?v=13";
+import { getBackend } from "./backend.js?v=14";
+import * as D from "./data.js?v=14";
+import * as E from "./engine.js?v=14";
+import { APP_VERSION } from "./config.js?v=14";
+import { drawPdf } from "./pdfdraw.js?v=14";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -447,7 +447,13 @@ screens.history = async () => {
   catch (e) { view.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
   const kindPill = k => k === "certificate" ? `<span class="pill c">Certificate</span>` : k === "package" ? `<span class="pill p">Package</span>` : `<span class="pill q">Quotation</span>`;
   view.innerHTML = `<input class="search" type="search" id="q" placeholder="Search client, device, name, number…">
-    <div class="small muted" id="cnt" style="margin:6px 2px"></div><div id="lst"></div>`;
+    <div class="small muted" id="cnt" style="margin:6px 2px"></div><div id="lst"></div>
+    ${rows.length ? `<div style="margin:22px 0 6px"><button class="btn sec btn-inline" id="clr" style="color:var(--red)">🗑 Clear all history</button></div>
+    <div class="note" id="clrBox" hidden><b>Delete all ${rows.length >= 300 ? "" : rows.length + " "}records for all employees?</b><br>
+      This cannot be undone. The Word/PDF files already shared are not affected.
+      Press <b>Export to Excel</b> first if you want to keep a copy.
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn red btn-inline" id="clrYes">Yes, delete all</button>
+      <button class="btn sec btn-inline" id="clrNo">Cancel</button></div></div>` : ""}`;
   const draw = () => {
     const q = $("#q").value.toLowerCase();
     const f = rows.filter(r => JSON.stringify([r.account, r.deviceLabel, r.trainee, r.serial, r.by, r.city]).toLowerCase().includes(q));
@@ -459,6 +465,15 @@ screens.history = async () => {
       <button class="btn sec btn-inline" data-re="${esc(r.id)}" style="margin-top:8px">Create again</button></div>`).join("") || `<div class="center muted">Nothing yet.</div>`;
   };
   $("#q").oninput = draw; draw();
+  if ($("#clr")) {
+    $("#clr").onclick = () => { $("#clrBox").hidden = false; $("#clr").style.display = "none"; $("#clrBox").scrollIntoView({ behavior: "smooth" }); };
+    $("#clrNo").onclick = () => { $("#clrBox").hidden = true; $("#clr").style.display = ""; };
+    $("#clrYes").onclick = async () => {
+      busy(true, "Deleting history…");
+      try { const n = await B.clearRegister(); toast(`History cleared – ${n} record${n === 1 ? "" : "s"} deleted.`); screens.history(); }
+      catch (er) { toast(er.message, true); } finally { busy(false); }
+    };
+  }
   $("#lst").onclick = async e => {
     const b = e.target.closest("[data-re]"); if (!b) return;
     const r = rows.find(x => x.id === b.dataset.re);

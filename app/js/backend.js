@@ -5,7 +5,7 @@
  *   users/{uid}     { name, email, role: "admin"|"user", active, empCode, phone, quotNext, certNext }
  *   register/{id}   { uid, by, kind: "quotation"|"package"|"certificate", serial, createdAt, ...fields }
  */
-import { FIREBASE, OWNER_EMAIL } from "./config.js?v=13";
+import { FIREBASE, OWNER_EMAIL } from "./config.js?v=14";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 
@@ -50,6 +50,7 @@ function demoBackend() {
     },
     async addRegister(entry) { const db = load(); db.register.unshift({ id: "r" + Date.now(), ...entry, createdAt: Date.now() }); save(db); },
     async listRegister(uid, isAdmin) { const r = load().register; return isAdmin ? r : r.filter(x => x.uid === uid); },
+    async clearRegister() { const db = load(); const n = db.register.length; db.register = []; save(db); return n; },
   };
 }
 
@@ -120,6 +121,19 @@ async function firebaseBackend() {
     },
     async addRegister(entry) {
       await F.addDoc(F.collection(db, "register"), { ...entry, createdAt: F.serverTimestamp() });
+    },
+    /** admin: delete every record of the register (in groups of 400) – returns how many */
+    async clearRegister() {
+      const col = F.collection(db, "register");
+      let total = 0;
+      for (;;) {
+        const s = await F.getDocs(F.query(col, F.limit(400)));
+        if (s.empty) return total;
+        const batch = F.writeBatch(db);
+        s.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+        total += s.size;
+      }
     },
     async listRegister(uid, isAdmin) {
       const col = F.collection(db, "register");
