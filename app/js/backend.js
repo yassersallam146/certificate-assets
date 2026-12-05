@@ -5,7 +5,7 @@
  *   users/{uid}     { name, email, role: "admin"|"user", active, empCode, phone, quotNext, certNext }
  *   register/{id}   { uid, by, kind: "quotation"|"package"|"certificate", serial, createdAt, ...fields }
  */
-import { FIREBASE, OWNER_EMAIL } from "./config.js?v=14";
+import { FIREBASE, OWNER_EMAIL } from "./config.js?v=15";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 
@@ -48,7 +48,11 @@ function demoBackend() {
       const db = load(); const used = start;
       db.users[uid][field] = String(+start + count).padStart(String(start).length, "0"); save(db); return used;
     },
-    async addRegister(entry) { const db = load(); db.register.unshift({ id: "r" + Date.now(), ...entry, createdAt: Date.now() }); save(db); },
+    async addRegister(entry) { const db = load(); db.register.unshift({ id: "r" + Date.now(), ym: ymNow(), ...entry, createdAt: Date.now() }); save(db); },
+    async listMyQuotations(uid, months = 6) {
+      const yms = lastMonths(months), cut = Date.now() - months * 30.5 * 864e5;
+      return load().register.filter(x => x.uid === uid && x.kind !== "certificate" && yms.includes(x.ym || ymOf(x.createdAt)) && x.createdAt >= cut);
+    },
     async listRegister(uid, isAdmin) { const r = load().register; return isAdmin ? r : r.filter(x => x.uid === uid); },
     async clearRegister() { const db = load(); const n = db.register.length; db.register = []; save(db); return n; },
   };
@@ -120,7 +124,19 @@ async function firebaseBackend() {
       });
     },
     async addRegister(entry) {
-      await F.addDoc(F.collection(db, "register"), { ...entry, createdAt: F.serverTimestamp() });
+      await F.addDoc(F.collection(db, "register"), { ym: ymNow(), ...entry, createdAt: F.serverTimestamp() });
+    },
+    /** employee: own quotations / packages of the last `months` months (newest first) */
+    async listMyQuotations(uid, months = 6) {
+      const col = F.collection(db, "register");
+      const yms = lastMonths(months), cut = Date.now() - months * 30.5 * 864e5;
+      let snap;
+      try { snap = await F.getDocs(F.query(col, F.where("uid", "==", uid), F.where("ym", "in", yms), F.limit(500))); }
+      catch (e) { snap = await F.getDocs(F.query(col, F.where("uid", "==", uid), F.limit(1000))); }   // fallback
+      return snap.docs.map(d => ({ id: d.id, ...d.data(),
+          createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }))
+        .filter(r => r.kind !== "certificate" && r.createdAt >= cut)
+        .sort((a, b) => b.createdAt - a.createdAt);
     },
     /** admin: delete every record of the register (in groups of 400) – returns how many */
     async clearRegister() {
@@ -145,6 +161,15 @@ async function firebaseBackend() {
       return rows.sort((a, b) => b.createdAt - a.createdAt);
     },
   };
+}
+
+/* "2026-12" style month tags – lets an employee read only recent records */
+function ymOf(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function ymNow() { return ymOf(Date.now()); }
+function lastMonths(n) {
+  const out = [], d = new Date(); d.setDate(1);
+  for (let i = 0; i <= n; i++) { out.push(ymOf(d.getTime())); d.setMonth(d.getMonth() - 1); }
+  return out;
 }
 
 export async function getBackend() {

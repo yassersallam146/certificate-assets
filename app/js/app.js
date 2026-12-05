@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=14";
-import * as D from "./data.js?v=14";
-import * as E from "./engine.js?v=14";
-import { APP_VERSION } from "./config.js?v=14";
-import { drawPdf } from "./pdfdraw.js?v=14";
+import { getBackend } from "./backend.js?v=15";
+import * as D from "./data.js?v=15";
+import * as E from "./engine.js?v=15";
+import { APP_VERSION } from "./config.js?v=15";
+import { drawPdf } from "./pdfdraw.js?v=15";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -37,11 +37,29 @@ function chips(el, values, current, onPick) {
 const steps = (n, total) => `<div class="steps">${Array.from({ length: total }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>`;
 const label = e => e.name || e.id;
 
-async function share(files, title) {
+/* ready message that goes with the file (WhatsApp / e-mail text) */
+function messageFor(r, count = 1) {
+  const sign = `\n\nBest regards,\n${prof.name || ""}${prof.phone ? "\n" + prof.phone : ""}\nDEKA – AME`;
+  const qno = `${prof.empCode || r.empCode || ""}#${r.serial}#`;
+  if (r.kind === "quotation")
+    return `Dear ${r.account},\n\nPlease find attached our quotation No. ${qno} for the ${r.deviceLabel}.\nWe are happy to answer any questions.${sign}`;
+  if (r.kind === "package")
+    return `Dear ${r.account},\n\nPlease find attached our package quotation No. ${qno} for: ${r.deviceLabel}.\nWe are happy to answer any questions.${sign}`;
+  if (r.kind === "certificate")
+    return count > 1
+      ? `Dear Doctors,\n\nCongratulations on completing the ${r.deviceLabel} training. Please find attached your training certificates.${sign}`
+      : `Dear ${r.trainee},\n\nCongratulations on completing the ${r.deviceLabel} training. Please find attached your training certificate (No. ${r.serial}).${sign}`;
+  return "";
+}
+
+async function share(files, title, text = "") {
   try {
-    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title }); return; }
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share(text ? { files, title, text } : { files, title }); return;
+    }
   } catch (e) { if (e.name === "AbortError") return; }
   files.forEach(download);
+  if (text) { try { await navigator.clipboard.writeText(text); toast("Files saved · message copied – paste it in WhatsApp or e-mail"); } catch {} }
 }
 function download(file) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
@@ -100,8 +118,8 @@ screens.home = () => {
     <div class="tiles" style="margin-top:12px">
       <button class="tile t1" data-go="quote"><span class="ico">📄</span><b>Quotation</b><span>One device</span></button>
       <button class="tile t2" data-go="pkg"><span class="ico">📦</span><b>Package</b><span>Several devices</span></button>
-      <button class="tile t3${admin ? "" : " wide"}" data-go="cert"><span class="ico">🎓</span><b>Certificates</b><span>Training</span></button>
-      ${admin ? `<button class="tile t4" data-go="history"><span class="ico">🕘</span><b>History</b><span>All employees</span></button>` : ""}
+      <button class="tile t3" data-go="cert"><span class="ico">🎓</span><b>Certificates</b><span>Training</span></button>
+      <button class="tile t4" data-go="history"><span class="ico">🕘</span><b>${admin ? "History" : "My quotations"}</b><span>${admin ? "All employees" : "Last 6 months"}</span></button>
     </div>
     ${admin ? `<h2>Admin</h2>
       <button class="list-btn" data-go="users"><span class="ico">👥</span><span><b>Users</b><small>Add employees, block, reset passwords</small></span></button>` : ""}
@@ -207,7 +225,7 @@ screens.quote = (st = { step: 1, device: null, account: "", city: "", date: toda
         await B.takeSerials(me.uid, "quotNext", serial, 1);
         prof.quotNext = String(+serial + 1).padStart(serial.length, "0");
         await B.addRegister({ uid: me.uid, by: prof.name || me.email, empCode: prof.empCode || "", ...f, total, file: res.word.name });
-        busy(false); go("done", [res], "Quotation created");
+        busy(false); go("done", [res], "Quotation created", messageFor(f));
       } catch (e) { busy(false); toast(e.message, true); }
     };
   }
@@ -285,7 +303,7 @@ screens.pkg = (st = { step: 1, sel: {}, account: "", city: "", date: today(), dp
         prof.quotNext = String(+serial + 1).padStart(serial.length, "0");
         await B.addRegister({ uid: me.uid, by: prof.name || me.email, empCode: prof.empCode || "", ...f,
           deviceLabel: rows.map(r => r.label).join(" + "), total: gt, file: res.word.name });
-        busy(false); go("done", [res], "Package quotation created");
+        busy(false); go("done", [res], "Package quotation created", messageFor({ ...f, deviceLabel: rows.map(r => r.label).join(" + ") }));
       } catch (e) { busy(false); toast(e.message, true); }
     };
   }
@@ -380,7 +398,8 @@ screens.cert = (st = { step: 1, framed: true, device: null, from: today(), to: t
         }
         busy(false);
         if (failed.length) toast(`${failed.length} not created – ${failed[0]}`, true);
-        go("done", files, `${files.length} certificate${files.length > 1 ? "s" : ""} created`);
+        go("done", files, `${files.length} certificate${files.length > 1 ? "s" : ""} created`,
+          messageFor({ kind: "certificate", deviceLabel: label(dev), trainee: names[0], serial: prof.empCode ? `${prof.empCode}-${serial}` : serial }, files.length));
       } catch (e) { busy(false); toast(e.message, true); }
     };
   }
@@ -405,8 +424,9 @@ async function buildCertificate({ form, pair, stampBytes, qr, name, certNo, dev,
 }
 
 /* ═════════════════════════ DONE / SHARE ═════════════════════════ */
-screens.done = (results = lastFiles, title = "Done") => {
-  lastFiles = results;
+let lastMsg = "";
+screens.done = (results = lastFiles, title = "Done", msg = lastMsg) => {
+  lastFiles = results; lastMsg = msg;
   header(title, () => go("home"));
   const pdfs = results.map(r => r.pdf).filter(Boolean), words = results.map(r => r.word);
   const list = (files, kind) => files.map((f, i) => `<div class="file"><span>${kind === "pdf" ? "📕" : "📄"}</span><span style="flex:1">${esc(f.name)}</span>
@@ -418,17 +438,30 @@ screens.done = (results = lastFiles, title = "Done") => {
     <details style="margin-top:14px"${pdfs.length ? "" : " open"}><summary class="small muted" style="cursor:pointer;padding:6px 2px">Word files (to edit)</summary>
       ${list(words, "word")}
       <button class="btn sec" id="shareword" style="width:100%;margin-top:6px">Share Word file${words.length > 1 ? "s" : ""}</button></details>
-    ${results.length > 1 ? `<button class="btn sec" id="zip" style="width:100%;margin-top:10px">Download all as one ZIP</button>` : ""}`;
+    ${results.length > 1 ? `<button class="btn sec" id="zip" style="width:100%;margin-top:10px">Download all as one ZIP</button>` : ""}
+    <div class="card send">
+      <h2 style="margin:0 0 4px">📤 Send to the client</h2>
+      <p class="small muted" style="margin:0 0 8px">Opens your phone's share menu with the ${pdfs.length ? "PDF" : "file"} and this message.</p>
+      <div class="apps"><span>💬 WhatsApp</span><span>✉️ E-mail</span><span>✈️ Telegram</span><span>⋯ More</span></div>
+      <label for="msg" class="small">Message (you can edit it)</label>
+      <textarea id="msg" rows="6">${esc(msg)}</textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn sec btn-inline" id="copy">📋 Copy message</button>
+        <button class="btn sec btn-inline" id="wa">💬 WhatsApp text only</button></div>
+    </div>`;
   view.querySelectorAll("[data-k]").forEach(b => (b.onclick = () => open((b.dataset.k === "pdf" ? pdfs : words)[+b.dataset.i])));
-  $("#shareword").onclick = () => share(words, title);
+  const txt = () => ($("#msg") ? $("#msg").value.trim() : "");
+  $("#shareword").onclick = () => share(words, title, txt());
+  $("#copy").onclick = async () => { try { await navigator.clipboard.writeText(txt()); toast("Message copied"); } catch { toast("Select the message and copy it", true); } };
+  $("#wa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(txt()), "_blank");
   $("#zip") && ($("#zip").onclick = async () => {
     const z = new window.JSZip(); (pdfs.length ? pdfs : words).forEach(f => z.file(f.name, f));
     download(new File([await z.generateAsync({ type: "blob" })], `Eagle_${today()}.zip`, { type: "application/zip" }));
   });
   const main = pdfs.length ? pdfs : words;
-  bar(`<button class="btn sec" id="home">Home</button><button class="btn green" id="share">Share ${pdfs.length ? "PDF" : "Word"}${main.length > 1 ? ` (${main.length})` : ""}</button>`);
+  bar(`<button class="btn sec" id="home">Home</button><button class="btn green" id="share">📤 Send ${pdfs.length ? "PDF" : "Word"}${main.length > 1 ? ` (${main.length})` : ""}</button>`);
   $("#home").onclick = () => go("home");
-  $("#share").onclick = () => share(main, title);
+  $("#share").onclick = () => share(main, title, txt());
 };
 function open(file) {                       // show the file (PDF opens in the phone's viewer)
   const url = URL.createObjectURL(file);
@@ -439,16 +472,18 @@ function open(file) {                       // show the file (PDF opens in the p
 
 /* ═════════════════════════ HISTORY ═════════════════════════ */
 screens.history = async () => {
-  if (prof.role !== "admin") return go("home");        // history is for the admin only
-  header(prof.role === "admin" ? "History – all" : "My history", () => go("home"));
+  const admin = prof.role === "admin";
+  header(admin ? "History – all" : "My quotations", () => go("home"));
   view.innerHTML = `<div class="center muted">Loading…</div>`;
   let rows;
-  try { rows = await B.listRegister(me.uid, prof.role === "admin"); }
+  try { rows = admin ? await B.listRegister(me.uid, true) : await B.listMyQuotations(me.uid, 6); }
   catch (e) { view.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
   const kindPill = k => k === "certificate" ? `<span class="pill c">Certificate</span>` : k === "package" ? `<span class="pill p">Package</span>` : `<span class="pill q">Quotation</span>`;
-  view.innerHTML = `<input class="search" type="search" id="q" placeholder="Search client, device, name, number…">
-    <div class="small muted" id="cnt" style="margin:6px 2px"></div><div id="lst"></div>
-    ${rows.length ? `<div style="margin:22px 0 6px"><button class="btn sec btn-inline" id="clr" style="color:var(--red)">🗑 Clear all history</button></div>
+  view.innerHTML = `<input class="search" type="search" id="q" placeholder="${admin ? "Search client, device, name, number…" : "Search client, device, number…"}">
+    <div class="small muted" id="cnt" style="margin:6px 2px"></div>
+    ${admin ? "" : `<p class="small muted" style="margin:0 2px 8px">Your quotations of the last 6 months. <b>Edit</b> opens a copy with a new number.</p>`}
+    <div id="lst"></div>
+    ${admin && rows.length ? `<div style="margin:22px 0 6px"><button class="btn sec btn-inline" id="clr" style="color:var(--red)">🗑 Clear all history</button></div>
     <div class="note" id="clrBox" hidden><b>Delete all ${rows.length >= 300 ? "" : rows.length + " "}records for all employees?</b><br>
       This cannot be undone. The Word/PDF files already shared are not affected.
       Press <b>Export to Excel</b> first if you want to keep a copy.
@@ -461,8 +496,11 @@ screens.history = async () => {
     $("#lst").innerHTML = f.map(r => `<div class="card hist" data-id="${esc(r.id)}">
       <div class="t"><span>${kindPill(r.kind)} <b>${esc(r.kind === "certificate" ? r.trainee : r.account)}</b></span><span class="small muted">${new Date(r.createdAt).toLocaleDateString("en-GB")}</span></div>
       <div class="small">${esc(r.deviceLabel)} · No. ${esc(r.serial)}${r.total ? ` · ${E.fmt(r.total)} SAR` : ""}</div>
-      <div class="small muted">${prof.role === "admin" ? esc(r.by) + " · " : ""}${esc(r.city || "")}</div>
-      <button class="btn sec btn-inline" data-re="${esc(r.id)}" style="margin-top:8px">Create again</button></div>`).join("") || `<div class="center muted">Nothing yet.</div>`;
+      <div class="small muted">${[admin ? esc(r.by) : "", esc(r.city || ""), r.dp !== undefined && r.kind !== "certificate" ? `${esc(r.dp)}% / ${esc(r.installments)} months` : ""].filter(Boolean).join(" · ")}</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn sec btn-inline" data-re="${esc(r.id)}">📤 Open &amp; send</button>
+        ${r.kind !== "certificate" ? `<button class="btn sec btn-inline" data-ed="${esc(r.id)}">✏️ Edit</button>` : ""}</div></div>`).join("")
+      || `<div class="center muted">${admin ? "Nothing yet." : "No quotations in the last 6 months."}</div>`;
   };
   $("#q").oninput = draw; draw();
   if ($("#clr")) {
@@ -475,19 +513,39 @@ screens.history = async () => {
     };
   }
   $("#lst").onclick = async e => {
+    const ed = e.target.closest("[data-ed]");
+    if (ed) return editQuotation(rows.find(x => x.id === ed.dataset.ed));
     const b = e.target.closest("[data-re]"); if (!b) return;
     const r = rows.find(x => x.id === b.dataset.re);
-    busy(true, "Creating again…");
-    try { go("done", [await rebuild(r)], "Created again"); } catch (er) { toast(er.message, true); } finally { busy(false); }
+    busy(true, "Opening…");
+    try { go("done", [await rebuild(r)], r.kind === "certificate" ? "Certificate" : "Quotation " + (r.empCode || prof.empCode || "") + "#" + r.serial + "#", messageFor(r)); }
+    catch (er) { toast(er.message, true); } finally { busy(false); }
   };
-  if (prof.role === "admin") bar(`<button class="btn sec" id="csv">⬇ Export to Excel (CSV)</button>`).querySelector("#csv").onclick = () => {
+  if (admin) bar(`<button class="btn sec" id="csv">⬇ Export to Excel (CSV)</button>`).querySelector("#csv").onclick = () => {
     const cols = ["createdAt", "kind", "serial", "by", "empCode", "account", "city", "deviceLabel", "trainee", "qty", "price", "total", "dp", "installments", "from", "to", "file"];
-    const csv = "﻿" + [cols.join(",")].concat(rows.map(r => cols.map(c => {
+    const csv = "\ufeff" + [cols.join(",")].concat(rows.map(r => cols.map(c => {
       let v = c === "createdAt" ? new Date(r[c]).toLocaleString("en-GB") : (r[c] ?? "");
       return `"${String(v).replace(/"/g, '""')}"`; }).join(","))).join("\n");
     download(new File([csv], `Eagle_Register_${today()}.csv`, { type: "text/csv" }));
   };
 };
+
+/* Edit = a new quotation filled with the old one's details (it gets the next number) */
+function editQuotation(r) {
+  const common = { account: r.account || "", city: r.city || "", date: today(), dp: String(r.dp ?? "20"),
+    ins: String(r.installments ?? "12"), notes: r.notes || "" };
+  if (r.kind === "package") {
+    const devs = L.pkg.length ? L.pkg : L.quot;
+    const sel = {}; let missing = 0;
+    (r.items || []).forEach(it => { if (devs.some(d => d.id === it.id)) sel[it.id] = { price: E.fmt(it.price), qty: String(it.qty) }; else missing++; });
+    if (missing) toast(`${missing} device(s) of this package are no longer in the list.`, true);
+    go("pkg", { step: 1, sel, ...common });
+  } else {
+    if (!L.quot.some(e => e.id === r.device)) return toast("This device is no longer in the list.", true);
+    go("quote", { step: 2, device: r.device, price: String(r.price ?? ""), qty: String(r.qty ?? "1"), ...common });
+  }
+  toast("Copy opened – change what you need. It will get a new number.");
+}
 
 async function rebuild(r) {
   if (r.kind === "quotation") return buildQuotation(r, L.quot.find(e => e.id === r.device) || { id: r.device });

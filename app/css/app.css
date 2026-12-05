@@ -65,3 +65,5 @@ input.other{margin-top:8px}
 @media (min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}.tile.wide{grid-column:auto;min-height:118px}.devices{grid-template-columns:repeat(3,1fr)}}
 
 .home-logo{display:block;width:72%;max-width:300px;margin:2px auto 6px}
+.card.send{margin-top:16px}.card.send textarea{width:100%;font:inherit;font-size:14px;padding:10px;border:1px solid #D5DDE8;border-radius:12px;resize:vertical;margin-top:4px;box-sizing:border-box}
+.apps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.apps span{font-size:12px;background:#EEF3F9;border-radius:20px;padding:4px 10px;color:var(--navy)}
