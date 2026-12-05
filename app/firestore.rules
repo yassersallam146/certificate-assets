@@ -30,11 +30,12 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Forecasts: never changed or deleted (an update is a new version). Own + manager can read.
+    // Forecasts: never changed (an update is a new version). Own + manager can read and delete.
     match /forecasts/{id} {
       allow create: if active() && request.resource.data.uid == request.auth.uid;
       allow read:   if (active() && resource.data.uid == request.auth.uid) || isManager();
-      allow update, delete: if false;
+      allow delete: if (active() && resource.data.uid == request.auth.uid) || isManager();
+      allow update: if false;
     }
 
     // Shared account (clinic) names – so everybody writes a name the same way.

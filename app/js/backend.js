@@ -5,7 +5,7 @@
  *   users/{uid}     { name, email, role: "admin"|"user", active, empCode, phone, quotNext, certNext }
  *   register/{id}   { uid, by, kind: "quotation"|"package"|"certificate", serial, createdAt, ...fields }
  */
-import { FIREBASE, OWNER_EMAIL } from "./config.js?v=21";
+import { FIREBASE, OWNER_EMAIL } from "./config.js?v=23";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 
@@ -58,6 +58,7 @@ function demoBackend() {
     async publishCert(no, data) { const db = load(); db.certs = db.certs || {}; db.certs[no] = { ...data, createdAt: Date.now() }; save(db); },
     async addForecast(f) { const db = load(); (db.forecasts = db.forecasts || []).push({ id: "f" + Date.now() + Math.random().toString(36).slice(2, 6), ...f, createdAt: Date.now() }); save(db); },
     async listMyForecasts(uid) { return (load().forecasts || []).filter(x => x.uid === uid); },
+    async deleteForecasts(ids) { const db = load(); db.forecasts = (db.forecasts || []).filter(f => !ids.includes(f.id)); save(db); },
     async listForecastsYear(year) { return (load().forecasts || []).filter(x => x.year === year); },
     async listAccountNames() { return Object.values(load().accountNames || {}); },
     async addAccountName(key, name) { const db = load(); db.accountNames = db.accountNames || {}; if (!db.accountNames[key]) db.accountNames[key] = name; save(db); },
@@ -146,6 +147,13 @@ async function firebaseBackend() {
     },
     /** forecasts: never changed or deleted – an update is saved as a new version */
     async addForecast(f) { await F.addDoc(F.collection(db, "forecasts"), { ...f, createdAt: F.serverTimestamp() }); },
+    async deleteForecasts(ids) {
+      for (let i = 0; i < ids.length; i += 400) {
+        const batch = F.writeBatch(db);
+        ids.slice(i, i + 400).forEach(id => batch.delete(F.doc(db, "forecasts", id)));
+        await batch.commit();
+      }
+    },
     async listMyForecasts(uid) {
       const s = await F.getDocs(F.query(F.collection(db, "forecasts"), F.where("uid", "==", uid)));
       return s.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }));

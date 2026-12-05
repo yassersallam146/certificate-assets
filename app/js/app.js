@@ -1,10 +1,10 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=21";
-import * as D from "./data.js?v=21";
-import * as E from "./engine.js?v=21";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=21";
-import { drawPdf } from "./pdfdraw.js?v=21";
-import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=21";
+import { getBackend } from "./backend.js?v=23";
+import * as D from "./data.js?v=23";
+import * as E from "./engine.js?v=23";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=23";
+import { drawPdf } from "./pdfdraw.js?v=23";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=23";
 initI18n();
 
 const $ = s => document.querySelector(s);
@@ -590,6 +590,31 @@ screens.profile = () => {
   bar(`<button class="btn red" id="out">Sign out</button>`).querySelector("#out").onclick = () => B.signOut();
 };
 
+/* small in-app question box: returns the chosen key, or null */
+function ask(title, text, choices) {
+  return new Promise(res => {
+    const o = document.createElement("div"); o.className = "ask";
+    o.innerHTML = `<div class="ask-box"><h2 style="margin:0 0 6px">${esc(title)}</h2><p class="small" style="margin:0 0 14px">${text}</p>
+      ${choices.map(c => `<button class="btn ${c.cls || "sec"}" data-k="${esc(c.key)}" style="width:100%;margin-top:8px">${esc(c.label)}</button>`).join("")}
+      <button class="btn sec" data-k="" style="width:100%;margin-top:8px">Cancel</button></div>`;
+    o.onclick = e => { const b = e.target.closest("[data-k]"); if (!b && e.target !== o) return; o.remove(); res(b ? b.dataset.k || null : null); };
+    document.body.appendChild(o);
+  });
+}
+/* delete a forecast: every version, or only the one shown */
+async function deleteForecastFlow(versions, shown) {
+  const f = versions[0];
+  const who = f.uid === me.uid ? "your" : `${esc(f.by)}'s`;
+  const choices = versions.length > 1 && shown
+    ? [{ key: "one", label: "Delete this version only", cls: "red" }, { key: "all", label: `Delete all ${versions.length} versions`, cls: "red" }]
+    : [{ key: "all", label: versions.length > 1 ? `Delete all ${versions.length} versions` : "Delete", cls: "red" }];
+  const k = await ask("Delete forecast?", `This deletes ${who} forecast for <b>${esc(pLabel(f))}</b>. It cannot be undone.`, choices);
+  if (!k) return false;
+  busy(true, "Deleting…");
+  try { await B.deleteForecasts(k === "one" ? [shown.id] : versions.map(v => v.id)); busy(false); toast("Forecast deleted"); return true; }
+  catch (e) { busy(false); toast(e.message, true); return false; }
+}
+
 /* ═════════════════════════ FORECAST ═════════════════════════ */
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const QMONTHS = q => MONTHS.slice((q - 1) * 3, q * 3);
@@ -621,16 +646,18 @@ screens.forecast = async () => {
   let mine;
   try { mine = await B.listMyForecasts(me.uid); } catch (e) { view.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
   const latest = latestOf(mine).sort((a, b) => b.year - a.year || b.createdAt - a.createdAt);
-  view.innerHTML = `<p class="small muted" style="margin:2px 2px 10px">Your expected sales per account. Forecasts are never deleted – <b>Update</b> saves a new version with its date.</p>
+  view.innerHTML = `<p class="small muted" style="margin:2px 2px 10px">Your expected sales per account. <b>Update</b> saves a new version with its date – the old one is kept.</p>
     ${latest.map(f => { const t = fcTotals(f); return `<div class="card hist">
       <div class="t"><span><span class="pill ${f.ptype === "year" ? "q" : f.ptype === "quarter" ? "p" : "c"}">${f.ptype === "year" ? "Yearly" : f.ptype === "quarter" ? "Quarterly" : "Monthly"}</span> <b>${esc(pLabel(f))}</b></span></div>
       <div class="small">${f.accounts.length} account${f.accounts.length === 1 ? "" : "s"} · ${t.qty} device${t.qty === 1 ? "" : "s"}${t.value ? ` · ${E.fmt(t.value)} SAR` : ""}</div>
       <div class="small muted">${f.versions > 1 ? "Updated" : "Saved"} ${dt(f.createdAt)}${f.versions > 1 ? ` · ${f.versions} versions` : ""}</div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sec btn-inline" data-fv="${esc(f.periodKey)}">👁 View</button>
-      <button class="btn sec btn-inline" data-fu="${esc(f.periodKey)}">✏️ Update</button></div></div>`; }).join("")
+      <button class="btn sec btn-inline" data-fu="${esc(f.periodKey)}">✏️ Update</button>
+      <button class="btn sec btn-inline" data-fd="${esc(f.periodKey)}" style="color:var(--red)">🗑</button></div></div>`; }).join("")
       || `<div class="center muted" style="padding:30px 0">No forecast yet.</div>`}`;
   view.onclick = e => {
-    const v = e.target.closest("[data-fv]"), u = e.target.closest("[data-fu]");
+    const v = e.target.closest("[data-fv]"), u = e.target.closest("[data-fu]"), d = e.target.closest("[data-fd]");
+    if (d) { deleteForecastFlow(mine.filter(f => f.periodKey === d.dataset.fd)).then(ok => ok && screens.forecast()); return; }
     if (v) go("fcView", mine.filter(f => f.periodKey === v.dataset.fv));
     if (u) { const f = latest.find(x => x.periodKey === u.dataset.fu); go("fcEdit", fcStateFrom(f)); }
   };
@@ -740,8 +767,13 @@ screens.fcView = (versions) => {
       v => { sel = versions.findIndex((x, i) => (i === 0 ? "Latest · " : "") + dt(x.createdAt) === v); draw(); });
   };
   draw();
-  if (versions[0].uid === me.uid)
-    bar(`<button class="btn" id="up">✏️ Update</button>`).querySelector("#up").onclick = () => go("fcEdit", fcStateFrom(versions[0]));
+  const own = versions[0].uid === me.uid, mgr = prof.role === "manager";
+  const back = () => go(mgr && !own ? "team" : "forecast");
+  if (own || mgr) {
+    bar(`${own ? `<button class="btn" id="up">✏️ Update</button>` : ""}<button class="btn sec" id="del" style="color:var(--red)">🗑 Delete</button>`);
+    if (own) $("#up").onclick = () => go("fcEdit", fcStateFrom(versions[0]));
+    $("#del").onclick = async () => { if (await deleteForecastFlow(versions, versions[sel])) back(); };
+  }
 };
 
 /* ═════════════════════════ TEAM FORECAST (manager) ═════════════════════════ */
@@ -781,7 +813,8 @@ screens.team = async (st) => {
         <div class="t"><label class="fc-pick"><input type="checkbox" class="pick" value="${esc(f.uid)}" checked> <b>${esc(f.by)}</b> ${f.empCode ? `<span class="pill">${esc(f.empCode)}</span>` : ""}</label></div>
         <div class="small">${f.accounts.length} account${f.accounts.length === 1 ? "" : "s"} · ${t.qty} device${t.qty === 1 ? "" : "s"}${t.value ? ` · ${E.fmt(t.value)} SAR` : ""}</div>
         <div class="small muted">${f.versions > 1 ? "Updated" : "Saved"} ${dt(f.createdAt)}${f.versions > 1 ? ` · ${f.versions} versions` : ""}</div>
-        <button class="btn sec btn-inline" data-tv="${esc(f.uid)}" style="margin-top:8px">👁 View</button></div>`; }).join("")}`
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sec btn-inline" data-tv="${esc(f.uid)}">👁 View</button>
+        <button class="btn sec btn-inline" data-td="${esc(f.uid)}" style="color:var(--red)">🗑 Delete</button></div></div>`; }).join("")}`
       : `<div class="center muted" style="padding:24px 0">No forecast for ${esc(pLabel({ ...st, year: +st.year }))} yet.</div>`}
     ${without.length ? `<p class="small muted">No forecast yet: ${without.map(u => esc(u.name || u.email)).join(", ")}</p>` : ""}`;
   chips($("#ptype"), ["Yearly", "Quarterly", "Monthly"], { year: "Yearly", quarter: "Quarterly", month: "Monthly" }[st.ptype],
@@ -792,67 +825,22 @@ screens.team = async (st) => {
   if ($("#selAll")) { $("#selAll").onclick = () => view.querySelectorAll(".pick").forEach(c => (c.checked = true));
     $("#selNone").onclick = () => view.querySelectorAll(".pick").forEach(c => (c.checked = false)); }
   view.querySelectorAll("[data-tv]").forEach(b => (b.onclick = () => go("fcView", versionsOf(b.dataset.tv))));
-  if (latest.length) bar(`<button class="btn green" id="xl">⬇ Excel</button>`).querySelector("#xl").onclick = () => {
+  view.querySelectorAll("[data-td]").forEach(b => (b.onclick = async () => {
+    const vs = versionsOf(b.dataset.td).sort((a, c) => c.createdAt - a.createdAt);
+    if (await deleteForecastFlow(vs)) screens.team(st);
+  }));
+  if (latest.length) bar(`<button class="btn green" id="xl">⬇ Excel</button>`).querySelector("#xl").onclick = async () => {
     const pick = [...view.querySelectorAll(".pick:checked")].map(c => c.value);
     const sel = latest.filter(f => pick.includes(f.uid));
     if (!sel.length) return toast("Tick at least one employee.", true);
-    download(forecastExcel(sel, pLabel({ ...st, year: +st.year }), key));
+    busy(true, "Preparing Excel…");
+    try {
+      const X = await import("./fcexcel.js?v=23");
+      const file = await X.forecastWorkbook(sel, fcDevices(), pLabel({ ...st, year: +st.year }), key, dt);
+      busy(false); download(file);
+    } catch (e) { busy(false); toast(e.message, true); }
   };
 };
-
-/* Excel: Total · Statistics · one tab per employee */
-function forecastExcel(sel, period, key) {
-  const X = window.XLSX, wb = X.utils.book_new();
-  const devs = fcDevices();
-  const qtyOf = (f, id) => f.accounts.reduce((s, a) => s + a.items.filter(i => i.id === id).reduce((y, i) => y + i.qty, 0), 0);
-  const valOf = (f, id) => f.accounts.reduce((s, a) => s + a.items.filter(i => i.id === id).reduce((y, i) => y + (i.price || 0) * i.qty, 0), 0);
-  const used = devs.filter(d => sel.some(f => qtyOf(f, d.id)));
-  const bar = (v, max) => "█".repeat(Math.round((v / (max || 1)) * 30));
-  const made = `Created ${dt(Date.now())} · DEKA Eagle Generator`;
-  // Total
-  const head = ["Device", ...sel.map(f => f.by), "Total qty", "Total value (SAR)"];
-  const rows = used.map(d => [d.label, ...sel.map(f => qtyOf(f, d.id) || ""), sel.reduce((s, f) => s + qtyOf(f, d.id), 0),
-    sel.reduce((s, f) => s + valOf(f, d.id), 0) || ""]);
-  const totRow = ["TOTAL", ...sel.map(f => fcTotals(f).qty), sel.reduce((s, f) => s + fcTotals(f).qty, 0), sel.reduce((s, f) => s + fcTotals(f).value, 0) || ""];
-  const ws1 = X.utils.aoa_to_sheet([[`Forecast – ${period}`], [made], [], head, ...rows, totRow]);
-  ws1["!cols"] = [{ wch: 26 }, ...sel.map(() => ({ wch: 14 })), { wch: 11 }, { wch: 18 }];
-  X.utils.book_append_sheet(wb, ws1, "Total");
-  // Statistics
-  const allQ = totRow[totRow.length - 2] || 0, maxD = Math.max(...rows.map(r => r[r.length - 2]), 1);
-  const empRows = sel.map(f => { const t = fcTotals(f); return [f.by, f.accounts.length, t.qty, t.value || "", allQ ? Math.round(t.qty / allQ * 1000) / 10 + "%" : "", ""]; });
-  const maxE = Math.max(...empRows.map(r => r[2]), 1); empRows.forEach(r => (r[5] = bar(r[2], maxE)));
-  const devRows = rows.map(r => [r[0], r[r.length - 2], r[r.length - 1], allQ ? Math.round(r[r.length - 2] / allQ * 1000) / 10 + "%" : "", bar(r[r.length - 2], maxD)])
-    .sort((a, b) => b[1] - a[1]);
-  const accAll = new Set(sel.flatMap(f => f.accounts.map(a => acctKey(a.name)))).size;
-  const ws2 = X.utils.aoa_to_sheet([[`Forecast statistics – ${period}`], [made], [],
-    ["Employees", sel.length], ["Accounts", accAll], ["Devices", allQ], ["Value (SAR, where a price was given)", totRow[totRow.length - 1] || 0],
-    ["Most expected device", devRows[0]?.[0] || ""], ["Top employee (devices)", [...empRows].sort((a, b) => b[2] - a[2])[0]?.[0] || ""], [],
-    ["Devices", "Qty", "Value (SAR)", "Share", "Chart"], ...devRows, [],
-    ["Employees", "Accounts", "Devices", "Value (SAR)", "Share", "Chart"], ...empRows]);
-  ws2["!cols"] = [{ wch: 34 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 9 }, { wch: 34 }];
-  X.utils.book_append_sheet(wb, ws2, "Statistics");
-  // one tab per employee
-  const usedNames = new Set(["Total", "Statistics"]);
-  sel.forEach(f => {
-    let n = (f.by || "Employee").replace(/[\[\]:*?/\\]/g, " ").slice(0, 28).trim() || "Employee", k = n, i = 2;
-    while (usedNames.has(k)) k = `${n.slice(0, 25)} ${i++}`;
-    usedNames.add(k);
-    const lines = [[`${f.by}${f.empCode ? " (" + f.empCode + ")" : ""} – ${period}`], [`Last update: ${dt(f.createdAt)}${f.versions > 1 ? ` · ${f.versions} versions` : ""}`], [],
-      ["Account", "Device", "Qty", "Unit price (SAR)", "Value (SAR)"]];
-    f.accounts.forEach(a => {
-      a.items.forEach((it, j) => lines.push([j ? "" : a.name, it.label, it.qty, it.price || "", it.price ? it.price * it.qty : ""]));
-      const at = a.items.reduce((t, it) => ({ q: t.q + it.qty, v: t.v + (it.price || 0) * it.qty }), { q: 0, v: 0 });
-      lines.push(["", `Total ${a.name}`, at.q, "", at.v || ""], []);
-    });
-    const t = fcTotals(f);
-    lines.push(["TOTAL", "", t.qty, "", t.value || ""]);
-    const ws = X.utils.aoa_to_sheet(lines);
-    ws["!cols"] = [{ wch: 28 }, { wch: 26 }, { wch: 8 }, { wch: 16 }, { wch: 14 }];
-    X.utils.book_append_sheet(wb, ws, k);
-  });
-  const out = X.write(wb, { bookType: "xlsx", type: "array" });
-  return new File([out], `Forecast_${key}_${today()}.xlsx`, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-}
 
 /* ═════════════════════════ USERS (admin) ═════════════════════════ */
 screens.users = async () => {
