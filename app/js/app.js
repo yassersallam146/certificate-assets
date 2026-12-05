@@ -1,9 +1,11 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=17";
-import * as D from "./data.js?v=17";
-import * as E from "./engine.js?v=17";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=17";
-import { drawPdf } from "./pdfdraw.js?v=17";
+import { getBackend } from "./backend.js?v=18";
+import * as D from "./data.js?v=18";
+import * as E from "./engine.js?v=18";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=18";
+import { drawPdf } from "./pdfdraw.js?v=18";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=18";
+initI18n();
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -82,7 +84,7 @@ function go(name, ...args) { bar(null); window.scrollTo(0, 0); screens[name](...
 /* ═════════════════════════ LOGIN ═════════════════════════ */
 screens.login = () => {
   header("DEKA Eagle Generator");
-  view.innerHTML = `<div class="login">
+  view.innerHTML = `${langSwitch()}<div class="login">
     <img src="img/logo.webp" alt="DEKA" onerror="this.src='${D.logoUrl}'">
     <div class="card">
       <label for="em">E-mail</label><input id="em" type="email" autocomplete="username" inputmode="email" placeholder="name@company.com">
@@ -99,6 +101,7 @@ screens.login = () => {
     busy(true, "Signing in…");
     try { await B.signIn(em, pw); } catch (e) { busy(false); toast(e.message, true); }
   };
+  bindLangSwitch(view);
   $("#go").onclick = doLogin; $("#pw").onkeydown = e => { if (e.key === "Enter") doLogin(); };
   $("#forgot").onclick = async e => {
     e.preventDefault(); const em = $("#em").value.trim();
@@ -564,7 +567,9 @@ screens.profile = () => {
       <label>New password</label><input id="n1" type="password" autocomplete="new-password">
       <label>Repeat new password</label><input id="n2" type="password" autocomplete="new-password">
       <div style="height:12px"></div><button class="btn sec" id="pw" style="width:100%">Change password</button></div>
+    <h2>Language</h2>${langSwitch()}
     <p class="small muted center">${esc(me.email)} · ${prof.role === "admin" ? "Admin" : "User"}</p>`;
+  bindLangSwitch(view);
   $("#save").onclick = async () => {
     const data = { name: $("#nm").value.trim(), empCode: $("#code").value.trim().toUpperCase(), phone: $("#ph").value.trim() };
     try { await B.updateProfile(me.uid, data); Object.assign(prof, data); toast("Saved ✓"); } catch (e) { toast(e.message, true); }
