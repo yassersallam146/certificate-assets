@@ -1,6 +1,6 @@
 /* Forecast → Excel, in the company's forecast layout:
  *   one sheet per representative  (sn | Customer | devices… | Total)
- *   "All Reps"  – the same layout per representative + all customers
+ *   "All Employees" – one row per account with the employee beside it, Total row
  *   "Statistics" – summary tiles, data bars, heat map and real Excel charts
  * Needs lib/exceljs.min.js (loaded on demand) and window.JSZip (for the charts). */
 
@@ -35,21 +35,25 @@ function titleBlock(ws, a, b, c) {
 }
 
 /* the main table: sn | name | devices | Total [| Value]  + Total row; returns the last row */
-function matrix(ws, top, nameHead, rows, devs, withValue) {
-  const nC = 2 + devs.length;                        // index of the Total column (0-based)
+function matrix(ws, top, labels, rows, devs, withValue) {
+  // labels: name columns before the devices, e.g. [{ head: "Account Name", key: "name" }, { head: "Employee", key: "rep" }]
+  if (typeof labels === "string") labels = [{ head: labels, key: "name" }];
+  const L = labels.length;
+  const d0 = 1 + L;                                  // first device column (0-based)
+  const nC = d0 + devs.length;                       // Total column (0-based)
   const last = withValue ? nC + 1 : nC;
-  const head = ["sn", nameHead, ...devs.map(d => d.label), "Total", ...(withValue ? ["Value (SAR)"] : [])];
+  const head = ["sn", ...labels.map(l => l.head), ...devs.map(d => d.label), "Total", ...(withValue ? ["Value (SAR)"] : [])];
   head.forEach((h, i) => {
     const c = ws.getCell(top, i + 1); c.value = h; c.font = font(); c.alignment = { horizontal: "center", vertical: "middle" };
-    if (i >= 2) c.fill = fill(C.head);
+    if (i >= d0) c.fill = fill(C.head);
     c.border = { top: med, bottom: thin, left: i === 0 ? med : thin, right: i === last ? med : thin };
   });
   ws.getRow(top).height = 21.6;
   rows.forEach((r, k) => {
     const rr = top + 1 + k;
-    const vals = [k + 1, r.name, ...devs.map(d => r.qty[d.id] || null)];
+    const vals = [k + 1, ...labels.map(l => r[l.key] ?? ""), ...devs.map(d => r.qty[d.id] || null)];
     vals.forEach((v, i) => { ws.getCell(rr, i + 1).value = v; });
-    ws.getCell(rr, nC + 1).value = { formula: `SUM(${col(2)}${rr}:${col(nC - 1)}${rr})`, result: devs.reduce((s, d) => s + (r.qty[d.id] || 0), 0) };
+    ws.getCell(rr, nC + 1).value = devs.length ? { formula: `SUM(${col(d0)}${rr}:${col(nC - 1)}${rr})`, result: devs.reduce((s, d) => s + (r.qty[d.id] || 0), 0) } : 0;
     if (withValue) { ws.getCell(rr, nC + 2).value = r.value || null; ws.getCell(rr, nC + 2).numFmt = "#,##0"; }
     for (let i = 0; i <= last; i++) {
       const c = ws.getCell(rr, i + 1); c.font = font(); c.alignment = { horizontal: "center", vertical: "middle" };
@@ -59,28 +63,32 @@ function matrix(ws, top, nameHead, rows, devs, withValue) {
   });
   const tr = top + 1 + rows.length;
   ws.getCell(tr, 1).value = rows.length + 1;
-  ws.getCell(tr, 2).value = "Total"; ws.getCell(tr, 2).fill = fill(C.total);
-  for (let i = 2; i <= nC; i++) {
-    const L = col(i);
-    const sum = i < nC ? rows.reduce((s, r) => s + (r.qty[devs[i - 2].id] || 0), 0) : rows.reduce((s, r) => s + devs.reduce((x, d) => x + (r.qty[d.id] || 0), 0), 0);
-    ws.getCell(tr, i + 1).value = rows.length ? { formula: `SUM(${L}${top + 1}:${L}${tr - 1})`, result: sum } : 0;
+  ws.getCell(tr, 2).value = "Total";
+  if (L > 1) ws.mergeCells(tr, 2, tr, 1 + L);
+  for (let i = d0; i <= nC; i++) {
+    const Lc = col(i);
+    const sum = i < nC ? rows.reduce((s, r) => s + (r.qty[devs[i - d0].id] || 0), 0) : rows.reduce((s, r) => s + devs.reduce((x, d) => x + (r.qty[d.id] || 0), 0), 0);
+    ws.getCell(tr, i + 1).value = rows.length ? { formula: `SUM(${Lc}${top + 1}:${Lc}${tr - 1})`, result: sum } : 0;
   }
-  if (withValue) { const L = col(nC + 1); ws.getCell(tr, nC + 2).value = rows.length ? { formula: `SUM(${L}${top + 1}:${L}${tr - 1})`, result: rows.reduce((s, r) => s + (r.value || 0), 0) } : 0; ws.getCell(tr, nC + 2).numFmt = "#,##0"; }
+  if (withValue) { const Lc = col(nC + 1); ws.getCell(tr, nC + 2).value = rows.length ? { formula: `SUM(${Lc}${top + 1}:${Lc}${tr - 1})`, result: rows.reduce((s, r) => s + (r.value || 0), 0) } : 0; ws.getCell(tr, nC + 2).numFmt = "#,##0"; }
   for (let i = 0; i <= last; i++) {
     const c = ws.getCell(tr, i + 1); c.font = font(); c.alignment = { horizontal: "center", vertical: "middle" };
     c.border = { top: thin, bottom: med, left: i === 0 ? med : thin, right: i === last ? med : thin };
   }
+  const tc = ws.getCell(tr, 2); tc.fill = fill(C.total); tc.font = font(16, { color: { argb: "FF000000" } });
   ws.getRow(tr).height = 21;
   return tr;
 }
 
 /* column widths for Calibri 16 bold (≈1.6 width units per letter) */
 function widths(ws, devs, nameW, withValue, titles = []) {
+  const nw = Array.isArray(nameW) ? nameW : [nameW];          // one width per name column
   ws.getColumn(1).width = 5;
-  ws.getColumn(2).width = Math.min(60, Math.max(nameW, ...titles.map(t => t.length * 1.15 + 2)));
-  devs.forEach((d, i) => { ws.getColumn(3 + i).width = Math.max(8, Math.min(26, d.label.length * 1.6 + 3)); });
-  ws.getColumn(3 + devs.length).width = 10;
-  if (withValue) ws.getColumn(4 + devs.length).width = 19;
+  nw.forEach((w, i) => { ws.getColumn(2 + i).width = Math.min(60, i ? w : Math.max(w, ...titles.map(t => t.length * 1.15 + 2))); });
+  const d0 = 2 + nw.length;
+  devs.forEach((d, i) => { ws.getColumn(d0 + i).width = Math.max(8, Math.min(26, d.label.length * 1.6 + 3)); });
+  ws.getColumn(d0 + devs.length).width = 10;
+  if (withValue) ws.getColumn(d0 + 1 + devs.length).width = 19;
 }
 const nameWidth = names => Math.max(20, ...names.map(n => n.length * 1.6 + 3));
 function printSetup(ws) { ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9,
@@ -112,26 +120,25 @@ export async function forecastWorkbook(sel, order, period, key, dt) {
   const totalVal = reps.reduce((s, r) => s + r.value, 0);
   const allCust = sel.flatMap(custRows);
 
-  /* ── All Reps ── */
-  const ws1 = wb.addWorksheet("All Reps", { views: [{ showGridLines: false }] });
-  titleBlock(ws1, "DEKA", `Forecast ${period}`, `All representatives (${sel.length})`);
-  let end = matrix(ws1, 5, "Rep Name", reps, used, withValue);
-  const t2 = end + 3;
-  const h = ws1.getCell(t2 - 1, 2); h.value = "Customers – all representatives"; h.font = font(14);
-  // customers table (with the representative in brackets)
-  matrix(ws1, t2, "Customer (Rep)", allCust.map(c => ({ ...c, name: `${c.name}  (${c.rep})` })), used, withValue);
-  widths(ws1, used, nameWidth([...reps.map(r => r.name), ...allCust.map(c => `${c.name}  (${c.rep})`)]), withValue,
-    [`Forecast ${period}`, `All representatives (${sel.length})`]);
+  /* ── All Employees: one row per account, the employee written beside it ── */
+  const ws1 = wb.addWorksheet("All Employees", { views: [{ state: "frozen", xSplit: 3, ySplit: 5, showGridLines: false }] });
+  titleBlock(ws1, "DEKA", `Forecast ${period}`, `All employees (${sel.length})`);
+  const accRows = allCust.map(c => ({ ...c, rep: c.rep }));
+  const lastCol = 3 + used.length + 1 + (withValue ? 1 : 0);
+  matrix(ws1, 5, [{ head: "Account Name", key: "name" }, { head: "Employee", key: "rep" }], accRows, used, withValue);
+  ws1.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: lastCol } };
+  widths(ws1, used, [nameWidth(accRows.map(r => r.name).concat(["Account Name"])), nameWidth(accRows.map(r => r.rep).concat(["Employee"]))], withValue,
+    [`Forecast ${period}`, `All employees (${sel.length})`]);
   printSetup(ws1);
 
   /* ── Statistics ── */
   const ws2 = wb.addWorksheet("Statistics", { views: [{ showGridLines: false }] });
-  titleBlock(ws2, "DEKA", `Forecast statistics – ${period}`, `Representatives: ${sel.length}`);
+  titleBlock(ws2, "DEKA", `Forecast statistics – ${period}`, `Employees: ${sel.length}`);
   ws2.getColumn(1).width = 3; ws2.getColumn(2).width = Math.max(30, `Forecast statistics – ${period}`.length * 1.15 + 2);
   [3, 4, 5, 6].forEach(c => (ws2.getColumn(c).width = 16));
   printSetup(ws2);
   // tiles
-  const tiles = [["Representatives", sel.length, "FF1F3A5F"], ["Customers", new Set(allCust.map(c => c.name.trim().toLowerCase())).size, "FF0F766E"],
+  const tiles = [["Employees", sel.length, "FF1F3A5F"], ["Accounts", new Set(allCust.map(c => c.name.trim().toLowerCase())).size, "FF0F766E"],
     ["Devices", totalQty, "FFB45309"], ["Value (SAR)", totalVal || "–", "FF6A1B9A"]];
   tiles.forEach(([t, v, color], i) => {
     const cl = 2 + i;
@@ -160,10 +167,10 @@ export async function forecastWorkbook(sel, order, period, key, dt) {
     [d.label, d.q, totalQty ? d.q / totalQty : 0, d.v || null].forEach((v, i) => { const c = ws2.getCell(r, 2 + i); c.value = v; body(c, i, i === 2 ? "0.0%" : i === 3 ? "#,##0" : null); });
   });
   const D1 = D0 + devStats.length;
-  // representatives table
+  // employees table
   const R0 = D1 + 4;
-  ws2.getCell(R0 - 1, 2).value = "Representatives"; ws2.getCell(R0 - 1, 2).font = font(14);
-  hdr(R0, ["Representative", "Customers", "Devices", "Share", "Value (SAR)"]);
+  ws2.getCell(R0 - 1, 2).value = "Employees"; ws2.getCell(R0 - 1, 2).font = font(14);
+  hdr(R0, ["Employee", "Accounts", "Devices", "Share", "Value (SAR)"]);
   const repStats = sel.map((f, i) => ({ name: f.by, cust: f.accounts.length, q: Object.values(reps[i].qty).reduce((x, y) => x + y, 0), v: reps[i].value }))
     .sort((a, b) => b.q - a.q);
   repStats.forEach((p, k) => {
@@ -173,8 +180,8 @@ export async function forecastWorkbook(sel, order, period, key, dt) {
   const R1 = R0 + repStats.length;
   // heat map  representative × device
   const H0 = R1 + 4;
-  ws2.getCell(H0 - 1, 2).value = "Representative × Device"; ws2.getCell(H0 - 1, 2).font = font(14);
-  hdr(H0, ["Representative", ...devStats.map(d => d.label)]);
+  ws2.getCell(H0 - 1, 2).value = "Employee × Device"; ws2.getCell(H0 - 1, 2).font = font(14);
+  hdr(H0, ["Employee", ...devStats.map(d => d.label)]);
   const devById = Object.fromEntries(used.map(d => [d.label, d.id]));
   sel.forEach((f, k) => {
     const r = H0 + 1 + k;
@@ -191,19 +198,19 @@ export async function forecastWorkbook(sel, order, period, key, dt) {
     cfvo: [{ type: "num", value: 0 }, { type: "max" }], color: [{ argb: "FFFFFFFF" }, { argb: "FF5B9BD5" }] }] });
 
   /* ── one sheet per representative ── */
-  const names = new Set(["All Reps", "Statistics"]);
+  const names = new Set(["All Employees", "Statistics"]);
   sel.forEach(f => {
     let n = (f.by || "Rep").replace(/[\[\]:*?/\\]/g, " ").slice(0, 28).trim() || "Rep", k = n, i = 2;
     while (names.has(k)) k = `${n.slice(0, 25)} ${i++}`;
     names.add(k);
     const ws = wb.addWorksheet(k, { views: [{ showGridLines: false }] });
-    titleBlock(ws, "DEKA", `Forecast ${period}`, `Rep Name: ${f.by}${f.empCode ? " (" + f.empCode + ")" : ""}`);
+    titleBlock(ws, "DEKA", `Forecast ${period}`, `Rep Name: ${f.by}`);
     const rows = custRows(f);
     const e = matrix(ws, 5, "Customer", rows, used, withValue);
     const note = ws.getCell(e + 2, 2);
     note.value = `Last update: ${dt(f.createdAt)}${f.versions > 1 ? `  (${f.versions} versions)` : ""}`;
     note.font = { name: "Calibri", size: 11, italic: true, color: { argb: "FF64748B" } };
-    widths(ws, used, nameWidth(rows.map(r => r.name)), withValue, [`Forecast ${period}`, `Rep Name: ${f.by}${f.empCode ? " (" + f.empCode + ")" : ""}`]);
+    widths(ws, used, nameWidth(rows.map(r => r.name)), withValue, [`Forecast ${period}`, `Rep Name: ${f.by}`]);
     printSetup(ws);
   });
 
@@ -260,7 +267,7 @@ async function addCharts(buf, sheetName, s) {
   const charts = [
     { kind: "col", title: "Devices – total quantity", catRef: `$B$${s.D0 + 1}:$B$${s.D1}`, valRef: `$C$${s.D0 + 1}:$C$${s.D1}`, cats: s.devStats.map(d => d.label), vals: s.devStats.map(d => d.q), color: "1F3A5F" },
     { kind: "pie", title: "Share of each device", catRef: `$B$${s.D0 + 1}:$B$${s.D1}`, valRef: `$C$${s.D0 + 1}:$C$${s.D1}`, cats: s.devStats.map(d => d.label), vals: s.devStats.map(d => d.q) },
-    { kind: "hbar", title: "Devices per representative", catRef: `$B$${s.R0 + 1}:$B$${s.R1}`, valRef: `$D$${s.R0 + 1}:$D$${s.R1}`, cats: s.repStats.map(r => r.name), vals: s.repStats.map(r => r.q), color: "F59E0B" },
+    { kind: "hbar", title: "Devices per employee", catRef: `$B$${s.R0 + 1}:$B$${s.R1}`, valRef: `$D$${s.R0 + 1}:$D$${s.R1}`, cats: s.repStats.map(r => r.name), vals: s.repStats.map(r => r.q), color: "F59E0B" },
   ];
   charts.forEach((c, i) => zip.file(`xl/charts/chart${i + 1}.xml`, chartXml({ ...c, sheet: sheetName })));
   // three charts to the right of the tables (columns H → P)

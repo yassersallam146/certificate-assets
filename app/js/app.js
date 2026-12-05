@@ -1,10 +1,10 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=23";
-import * as D from "./data.js?v=23";
-import * as E from "./engine.js?v=23";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=23";
-import { drawPdf } from "./pdfdraw.js?v=23";
-import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=23";
+import { getBackend } from "./backend.js?v=24";
+import * as D from "./data.js?v=24";
+import * as E from "./engine.js?v=24";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=24";
+import { drawPdf } from "./pdfdraw.js?v=24";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=24";
 initI18n();
 
 const $ = s => document.querySelector(s);
@@ -835,7 +835,7 @@ screens.team = async (st) => {
     if (!sel.length) return toast("Tick at least one employee.", true);
     busy(true, "Preparing Excel…");
     try {
-      const X = await import("./fcexcel.js?v=23");
+      const X = await import("./fcexcel.js?v=24");
       const file = await X.forecastWorkbook(sel, fcDevices(), pLabel({ ...st, year: +st.year }), key, dt);
       busy(false); download(file);
     } catch (e) { busy(false); toast(e.message, true); }
