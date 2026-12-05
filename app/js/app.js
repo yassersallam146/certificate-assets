@@ -1,10 +1,10 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=24";
-import * as D from "./data.js?v=24";
-import * as E from "./engine.js?v=24";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=24";
-import { drawPdf } from "./pdfdraw.js?v=24";
-import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=24";
+import { getBackend } from "./backend.js?v=27";
+import * as D from "./data.js?v=27";
+import * as E from "./engine.js?v=27";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=27";
+import { drawPdf } from "./pdfdraw.js?v=27";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=27";
 initI18n();
 
 const $ = s => document.querySelector(s);
@@ -27,6 +27,7 @@ function header(title, back) {
 }
 function bar(html) {
   document.querySelector(".bar")?.remove();
+  document.body.classList.toggle("nobar", !html);          // no button bar → no empty space at the bottom
   if (!html) return;
   const b = document.createElement("div"); b.className = "bar"; b.innerHTML = `<div class="inner">${html}</div>`;
   document.body.appendChild(b); return b;
@@ -125,7 +126,7 @@ screens.home = () => {
       <button class="tile t2" data-go="pkg"><span class="ico">📦</span><b>Package</b><span>Several devices</span></button>
       <button class="tile t3" data-go="cert"><span class="ico">🎓</span><b>Certificates</b><span>Training</span></button>
       <button class="tile t4" data-go="history"><span class="ico">🕘</span><b>${seeAll ? "History" : "My quotations"}</b><span>${seeAll ? "All employees" : "Last 6 months"}</span></button>
-      <button class="tile t5 wide" data-go="forecast"><span class="ico">📈</span><b>Forecast</b><span>My expected sales</span></button>
+      <button class="tile t5 slim" data-go="forecast"><span class="ico">📈</span><b>Forecast</b><span>My expected sales</span></button>
     </div>
     ${manager ? `<h2>Manager</h2>
       <button class="list-btn" data-go="team"><span class="ico">📊</span><span><b>Team forecast</b><small>All employees · charts · Excel</small></span></button>` : ""}
@@ -835,7 +836,7 @@ screens.team = async (st) => {
     if (!sel.length) return toast("Tick at least one employee.", true);
     busy(true, "Preparing Excel…");
     try {
-      const X = await import("./fcexcel.js?v=24");
+      const X = await import("./fcexcel.js?v=27");
       const file = await X.forecastWorkbook(sel, fcDevices(), pLabel({ ...st, year: +st.year }), key, dt);
       busy(false); download(file);
     } catch (e) { busy(false); toast(e.message, true); }

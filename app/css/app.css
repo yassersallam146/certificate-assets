@@ -100,3 +100,8 @@ html[dir=rtl] .small[style*="text-align:right"]{text-align:left!important}
 html[dir=rtl] .fc-line{padding:2px 10px 2px 0}html[dir=rtl] .fc-line span:last-child,html[dir=rtl] .hbar b{text-align:left}
 .ask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center;z-index:60;padding:16px}
 .ask-box{background:#fff;border-radius:18px;padding:18px;width:100%;max-width:440px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.tile.slim{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:0;padding:11px 16px}
+.tile.slim .ico{font-size:22px}.tile.slim span:last-child{margin-left:auto}
+html[dir=rtl] .tile.slim span:last-child{margin-left:0;margin-right:auto}
+@media (min-width:560px){.tile.slim{min-height:0}}
+body.nobar main{padding-bottom:calc(16px + var(--safe-b))}
