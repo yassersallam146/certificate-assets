@@ -1,10 +1,10 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=27";
-import * as D from "./data.js?v=27";
-import * as E from "./engine.js?v=27";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=27";
-import { drawPdf } from "./pdfdraw.js?v=27";
-import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=27";
+import { getBackend } from "./backend.js?v=28";
+import * as D from "./data.js?v=28";
+import * as E from "./engine.js?v=28";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=28";
+import { drawPdf } from "./pdfdraw.js?v=28";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=28";
 initI18n();
 
 const $ = s => document.querySelector(s);
@@ -65,6 +65,19 @@ async function share(files, title, text = "") {
   } catch (e) { if (e.name === "AbortError") return; }
   files.forEach(download);
   if (text) { try { await navigator.clipboard.writeText(text); toast("Files saved · message copied – paste it in WhatsApp or e-mail"); } catch {} }
+}
+/* phones only allow a download / share straight from a tap – so when a file took
+   time to prepare, show it in a box and let the tap on "Save / Share" deliver it */
+async function deliver(file, title = "File ready") {
+  let canShare = false;
+  try { canShare = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch {}
+  const k = await ask(title, `<b>${esc(file.name)}</b>`, [
+    ...(canShare ? [{ key: "share", label: "📤 Save / Share", cls: "green" }] : []),
+    { key: "dl", label: "⬇ Download", cls: canShare ? "sec" : "green" }]);
+  if (k === "share") {
+    try { await navigator.share({ files: [file], title: file.name }); }
+    catch (e) { if (e.name !== "AbortError") download(file); }
+  } else if (k === "dl") download(file);
 }
 function download(file) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
@@ -460,7 +473,9 @@ screens.done = (results = lastFiles, title = "Done", msg = lastMsg) => {
   $("#shareword").onclick = () => share(words, title);
   $("#zip") && ($("#zip").onclick = async () => {
     const z = new window.JSZip(); (pdfs.length ? pdfs : words).forEach(f => z.file(f.name, f));
-    download(new File([await z.generateAsync({ type: "blob" })], `Eagle_${today()}.zip`, { type: "application/zip" }));
+    busy(true, "Working…");
+    const zf = new File([await z.generateAsync({ type: "blob" })], `DEKA_${today()}.zip`, { type: "application/zip" });
+    busy(false); deliver(zf, "ZIP ready");
   });
   const main = pdfs.length ? pdfs : words;
   bar(`<button class="btn sec" id="home">Home</button><button class="btn green" id="share">📤 Send ${pdfs.length ? "PDF" : "Word"}${main.length > 1 ? ` (${main.length})` : ""}</button>`);
@@ -531,7 +546,7 @@ screens.history = async () => {
     const csv = "\ufeff" + [cols.join(",")].concat(rows.map(r => cols.map(c => {
       let v = c === "createdAt" ? new Date(r[c]).toLocaleString("en-GB") : (r[c] ?? "");
       return `"${String(v).replace(/"/g, '""')}"`; }).join(","))).join("\n");
-    download(new File([csv], `Eagle_Register_${today()}.csv`, { type: "text/csv" }));
+    deliver(new File([csv], `DEKA_Register_${today()}.csv`, { type: "text/csv" }), "Excel (CSV) ready");
   };
 };
 
@@ -836,9 +851,9 @@ screens.team = async (st) => {
     if (!sel.length) return toast("Tick at least one employee.", true);
     busy(true, "Preparing Excel…");
     try {
-      const X = await import("./fcexcel.js?v=27");
+      const X = await import("./fcexcel.js?v=28");
       const file = await X.forecastWorkbook(sel, fcDevices(), pLabel({ ...st, year: +st.year }), key, dt);
-      busy(false); download(file);
+      busy(false); deliver(file, "Excel ready");
     } catch (e) { busy(false); toast(e.message, true); }
   };
 };
