@@ -5,7 +5,7 @@
  *   users/{uid}     { name, email, role: "admin"|"user", active, empCode, phone, quotNext, certNext }
  *   register/{id}   { uid, by, kind: "quotation"|"package"|"certificate", serial, createdAt, ...fields }
  */
-import { FIREBASE, OWNER_EMAIL } from "./config.js?v=19";
+import { FIREBASE, OWNER_EMAIL } from "./config.js?v=21";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 
@@ -56,6 +56,11 @@ function demoBackend() {
     async listRegister(uid, isAdmin) { const r = load().register; return isAdmin ? r : r.filter(x => x.uid === uid); },
     async clearRegister() { const db = load(); const n = db.register.length; db.register = []; save(db); return n; },
     async publishCert(no, data) { const db = load(); db.certs = db.certs || {}; db.certs[no] = { ...data, createdAt: Date.now() }; save(db); },
+    async addForecast(f) { const db = load(); (db.forecasts = db.forecasts || []).push({ id: "f" + Date.now() + Math.random().toString(36).slice(2, 6), ...f, createdAt: Date.now() }); save(db); },
+    async listMyForecasts(uid) { return (load().forecasts || []).filter(x => x.uid === uid); },
+    async listForecastsYear(year) { return (load().forecasts || []).filter(x => x.year === year); },
+    async listAccountNames() { return Object.values(load().accountNames || {}); },
+    async addAccountName(key, name) { const db = load(); db.accountNames = db.accountNames || {}; if (!db.accountNames[key]) db.accountNames[key] = name; save(db); },
   };
 }
 
@@ -138,6 +143,24 @@ async function firebaseBackend() {
           createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }))
         .filter(r => r.kind !== "certificate" && r.createdAt >= cut)
         .sort((a, b) => b.createdAt - a.createdAt);
+    },
+    /** forecasts: never changed or deleted – an update is saved as a new version */
+    async addForecast(f) { await F.addDoc(F.collection(db, "forecasts"), { ...f, createdAt: F.serverTimestamp() }); },
+    async listMyForecasts(uid) {
+      const s = await F.getDocs(F.query(F.collection(db, "forecasts"), F.where("uid", "==", uid)));
+      return s.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }));
+    },
+    async listForecastsYear(year) {          // manager
+      const s = await F.getDocs(F.query(F.collection(db, "forecasts"), F.where("year", "==", year)));
+      return s.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }));
+    },
+    /** shared list of account (clinic) names, so everyone writes a name the same way */
+    async listAccountNames() {
+      const s = await F.getDocs(F.collection(db, "accountNames"));
+      return s.docs.map(d => d.data().name).filter(Boolean);
+    },
+    async addAccountName(key, name) {
+      try { await F.setDoc(F.doc(db, "accountNames", key), { name, createdAt: F.serverTimestamp() }); } catch (e) { /* already there */ }
     },
     /** public certificate record (only what the check page shows) – read by anyone who has the number */
     async publishCert(no, data) {

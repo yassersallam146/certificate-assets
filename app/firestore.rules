@@ -10,10 +10,11 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function active()   { return isOwner() || (hasProfile() && profile().active == true); }
     function isAdmin()  { return isOwner() || (hasProfile() && profile().active == true && profile().role == 'admin'); }
+    function isManager() { return hasProfile() && profile().active == true && profile().role == 'manager'; }
 
     // Employees: everyone reads only their own profile; admins manage all.
     match /users/{uid} {
-      allow read:   if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow read:   if signedIn() && (request.auth.uid == uid || isAdmin() || isManager());
       allow create: if isAdmin();
       allow delete: if isAdmin();
       allow update: if isAdmin()
@@ -25,8 +26,22 @@ service cloud.firestore {
     // Register of quotations and certificates.
     match /register/{id} {
       allow create: if active() && request.resource.data.uid == request.auth.uid;
-      allow read:   if isAdmin() || (active() && resource.data.uid == request.auth.uid);   // admin: all · employee: own only
+      allow read:   if isAdmin() || isManager() || (active() && resource.data.uid == request.auth.uid);   // admin + manager: all · employee: own only
       allow update, delete: if isAdmin();
+    }
+
+    // Forecasts: never changed or deleted (an update is a new version). Own + manager can read.
+    match /forecasts/{id} {
+      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow read:   if (active() && resource.data.uid == request.auth.uid) || isManager();
+      allow update, delete: if false;
+    }
+
+    // Shared account (clinic) names – so everybody writes a name the same way.
+    match /accountNames/{key} {
+      allow read:   if active();
+      allow create: if active();
+      allow update, delete: if false;
     }
 
     // Public certificate check: one certificate by its number – never the whole list.
