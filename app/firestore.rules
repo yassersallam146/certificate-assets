@@ -29,6 +29,14 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Public certificate check: one certificate by its number – never the whole list.
+    match /certs/{no} {
+      allow get:            if true;
+      allow list:           if false;
+      allow create, update: if active() && request.resource.data.uid == request.auth.uid;
+      allow delete:         if isAdmin();
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

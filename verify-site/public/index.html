@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificate Check – AME · DEKA Laser</title>
+<meta name="description" content="Check that a DEKA Laser training certificate issued by AME is genuine.">
+<link rel="icon" href="icon.png">
+<style>
+  :root{--navy:#1F3A5F;--green:#2E7D32;--red:#C62828;--bg:#F3F5F9;--card:#fff;--muted:#64748B;--line:#E2E8F0}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:#1E293B;font:16px/1.5 -apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif}
+  header{background:var(--navy);color:#fff;padding:14px 16px;text-align:center;font-weight:650;letter-spacing:.2px}
+  main{max-width:520px;margin:0 auto;padding:16px}
+  .logo{display:block;width:70%;max-width:280px;margin:6px auto 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .status{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .status .ico{font-size:34px;line-height:1}
+  .status b{display:block;font-size:19px}
+  .status .ar{display:block;direction:rtl;font-size:16px;color:var(--muted)}
+  .ok .status b{color:var(--green)} .bad .status b{color:var(--red)}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0}
+  dt{color:var(--muted);font-size:14px} dd{margin:0;font-weight:600;word-break:break-word}
+  dt span{display:block;direction:rtl;font-size:12px}
+  form{display:flex;gap:8px;margin-top:14px}
+  input{flex:1;min-width:0;padding:12px 14px;border:1px solid #CBD5E1;border-radius:12px;font:inherit;text-transform:uppercase}
+  button{padding:12px 16px;border:0;border-radius:12px;background:var(--navy);color:#fff;font:inherit;font-weight:650;cursor:pointer}
+  .muted{color:var(--muted);font-size:13px}
+  .center{text-align:center}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:18px 0 28px}
+  .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--navy);border-radius:50%;animation:s 1s linear infinite;margin:10px auto}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>Certificate Check · التحقق من الشهادة</header>
+<main>
+  <img class="logo" src="logo.webp" alt="DEKA">
+  <div id="out" class="card"><div class="spin"></div></div>
+  <form id="f">
+    <input id="no" placeholder="Certificate No. e.g. YS-0042" autocomplete="off" aria-label="Certificate number">
+    <button>Check · تحقق</button>
+  </form>
+  <p class="muted center">Scan the QR code on the certificate, or type its number.<br>
+    <span dir="rtl">امسح رمز QR الموجود على الشهادة أو اكتب رقمها.</span></p>
+</main>
+<footer>AME · DEKA Laser</footer>
+<script>
+const URL_DOCS = "https://firestore.googleapis.com/v1/projects/eagle-generator/databases/(default)/documents/certs/";
+const KEY = "AIzaSyD_tSTx_WFTq0uf7oGs3dO4WBZOEhmCg5c";
+const out = document.getElementById("out"), inp = document.getElementById("no");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dmy = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || ""); };
+const val = v => v ? (v.stringValue ?? v.integerValue ?? v.timestampValue ?? "") : "";
+
+function show(cls, icon, en, ar, body = "") {
+  out.className = "card " + cls;
+  out.innerHTML = `<div class="status"><span class="ico">${icon}</span><span><b>${en}</b><span class="ar">${ar}</span></span></div>${body}`;
+}
+async function check(no) {
+  no = (no || "").trim().toUpperCase();
+  if (!no) { show("", "🔎", "Enter a certificate number", "أدخل رقم الشهادة"); return; }
+  inp.value = no;
+  out.className = "card"; out.innerHTML = '<div class="spin"></div>';
+  try {
+    const r = await fetch(URL_DOCS + encodeURIComponent(no) + "?key=" + KEY);
+    if (r.status === 404 || r.status === 403) {
+      show("bad", "❌", "Certificate not found", "لم يتم العثور على هذه الشهادة",
+        `<p class="muted">No certificate with the number <b>${esc(no)}</b> was issued by AME. Check the number, or contact AME.<br>
+         <span dir="rtl">لا توجد شهادة بهذا الرقم صادرة من AME. تأكد من الرقم أو تواصل معنا.</span></p>`);
+      return;
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const f = (await r.json()).fields || {};
+    show("ok", "✅", "Genuine certificate", "شهادة صحيحة صادرة من AME",
+      `<dl>
+        <dt>Certificate No.<span>رقم الشهادة</span></dt><dd>${esc(val(f.certNo) || no)}</dd>
+        <dt>Name<span>الاسم</span></dt><dd>${esc(val(f.name))}</dd>
+        <dt>Device training<span>التدريب على جهاز</span></dt><dd>${esc(val(f.device))}</dd>
+        <dt>Dates<span>التاريخ</span></dt><dd>${esc(dmy(val(f.from)))}${val(f.to) && val(f.to) !== val(f.from) ? " – " + esc(dmy(val(f.to))) : ""}</dd>
+        <dt>City<span>المدينة</span></dt><dd>${esc(val(f.city))}</dd>
+        <dt>Issued by<span>صادرة من</span></dt><dd>${esc(val(f.issuer) || "AME – DEKA Laser")}</dd>
+      </dl>`);
+  } catch (e) {
+    show("bad", "⚠️", "Could not check right now", "تعذّر التحقق الآن",
+      `<p class="muted">Please check your internet connection and try again.<br><span dir="rtl">تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.</span></p>`);
+  }
+}
+document.getElementById("f").onsubmit = e => {
+  e.preventDefault();
+  const no = inp.value.trim().toUpperCase();
+  history.replaceState(null, "", "?no=" + encodeURIComponent(no));
+  check(no);
+};
+const start = new URLSearchParams(location.search).get("no");
+if (start) check(start); else show("", "🔎", "Enter a certificate number", "أدخل رقم الشهادة");
+</script>
+</body>
+</html>

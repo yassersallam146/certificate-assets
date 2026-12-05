@@ -16,3 +16,6 @@ export const OWNER_EMAIL = "yasser.m.20@gmail.com";
 export const GITHUB_RAW = "https://raw.githubusercontent.com/yassersallam146/certificate-assets/main/";
 
 export const APP_VERSION = "1.0 (web)";
+
+// Certificate check page (the QR code on every new certificate opens it)
+export const VERIFY_URL = "https://ame-certificates.web.app/";

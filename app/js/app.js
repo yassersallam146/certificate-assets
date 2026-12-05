@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=16";
-import * as D from "./data.js?v=16";
-import * as E from "./engine.js?v=16";
-import { APP_VERSION } from "./config.js?v=16";
-import { drawPdf } from "./pdfdraw.js?v=16";
+import { getBackend } from "./backend.js?v=17";
+import * as D from "./data.js?v=17";
+import * as E from "./engine.js?v=17";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=17";
+import { drawPdf } from "./pdfdraw.js?v=17";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -391,6 +391,9 @@ screens.cert = (st = { step: 1, framed: true, device: null, from: today(), to: t
           try {
             const res = await buildCertificate({ form, pair, stampBytes, qr: st.qr, name: names[i], certNo, dev, from: st.from, to: st.to, city: st.city });
             files.push(res); const file = res.word;
+            try { await B.publishCert(certNo, { uid: me.uid, certNo, name: names[i], device: label(dev),
+              from: st.from, to: st.to, city: st.city, issuer: "AME – DEKA Laser" }); }
+            catch (e) { console.warn("certificate check record", e); }
             await B.addRegister({ uid: me.uid, by: prof.name || me.email, empCode: prof.empCode || "", kind: "certificate",
               serial: certNo, device: dev.id, deviceLabel: label(dev), framed: st.framed, trainee: names[i],
               from: st.from, to: st.to, city: st.city, stamp: st.stamp, qr: st.qr, file: file.name });
@@ -411,7 +414,7 @@ async function buildCertificate({ form, pair, stampBytes, qr, name, certNo, dev,
     "{{CITY}}": city, "{{SERIAL}}": certNo };
   await E.fill(zip, { ...map, ...(qr ? {} : { "{{QR}}": "" }), ...(stampBytes ? {} : { "{{STAMP_HERE}}": "" }) });
   if (stampBytes) await E.stamp(zip, stampBytes);
-  const qrBytes = qr ? await E.qrPng(`AME-KSA Training Certificate\nNo: ${certNo}\nName: ${name}\nDevice: ${label(dev)}\n${E.shortDate(from)} to ${E.shortDate(to)}\nCity: ${city}`) : null;
+  const qrBytes = qr ? await E.qrPng(VERIFY_URL + "?no=" + encodeURIComponent(certNo)) : null;   // opens the check page
   if (qrBytes) await E.addQR(zip, qrBytes);
   const fname = `${E.safeName(label(dev))}_Certificate_${E.safeName(name)}.docx`;
   const word = new File([await E.toBlob(zip)], fname, { type: DOCX });

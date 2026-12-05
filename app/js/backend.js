@@ -5,7 +5,7 @@
  *   users/{uid}     { name, email, role: "admin"|"user", active, empCode, phone, quotNext, certNext }
  *   register/{id}   { uid, by, kind: "quotation"|"package"|"certificate", serial, createdAt, ...fields }
  */
-import { FIREBASE, OWNER_EMAIL } from "./config.js?v=16";
+import { FIREBASE, OWNER_EMAIL } from "./config.js?v=17";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 
@@ -55,6 +55,7 @@ function demoBackend() {
     },
     async listRegister(uid, isAdmin) { const r = load().register; return isAdmin ? r : r.filter(x => x.uid === uid); },
     async clearRegister() { const db = load(); const n = db.register.length; db.register = []; save(db); return n; },
+    async publishCert(no, data) { const db = load(); db.certs = db.certs || {}; db.certs[no] = { ...data, createdAt: Date.now() }; save(db); },
   };
 }
 
@@ -137,6 +138,10 @@ async function firebaseBackend() {
           createdAt: d.data().createdAt?.toMillis ? d.data().createdAt.toMillis() : Date.now() }))
         .filter(r => r.kind !== "certificate" && r.createdAt >= cut)
         .sort((a, b) => b.createdAt - a.createdAt);
+    },
+    /** public certificate record (only what the check page shows) – read by anyone who has the number */
+    async publishCert(no, data) {
+      await F.setDoc(F.doc(db, "certs", no), { ...data, createdAt: F.serverTimestamp() });
     },
     /** admin: delete every record of the register (in groups of 400) – returns how many */
     async clearRegister() {
