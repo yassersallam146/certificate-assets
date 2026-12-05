@@ -1,10 +1,10 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=18";
-import * as D from "./data.js?v=18";
-import * as E from "./engine.js?v=18";
-import { APP_VERSION, VERIFY_URL } from "./config.js?v=18";
-import { drawPdf } from "./pdfdraw.js?v=18";
-import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=18";
+import { getBackend } from "./backend.js?v=19";
+import * as D from "./data.js?v=19";
+import * as E from "./engine.js?v=19";
+import { APP_VERSION, VERIFY_URL } from "./config.js?v=19";
+import { drawPdf } from "./pdfdraw.js?v=19";
+import { initI18n, langSwitch, bindLangSwitch } from "./i18n.js?v=19";
 initI18n();
 
 const $ = s => document.querySelector(s);

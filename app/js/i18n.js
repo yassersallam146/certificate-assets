@@ -111,7 +111,8 @@ const RULES = [
     (m, c) => `يُطبع بالشكل ${c}#الرقم#. يمكنك كتابة رقم بداية مختلف – وسيكمل العدّ منه.`],
   [/^Printed as (.*)-number \(e\.g\. (.*)\), then \+1 for each trainee\.$/,
     (m, c, e) => `يُطبع بالشكل ${c}-الرقم (مثلًا ${e})، ويزيد 1 لكل متدرب.`],
-  [/^⚠ The price looks very low \((.*)\)\. Check it before creating\.$/, (m, p) => `⚠ السعر يبدو منخفضًا جدًا (${p}). راجعه قبل الإنشاء.`],
+  [/^⚠ The price looks very low \((.*)\)\. Check it before creating\.$/, (m, p) => `⚠ السعر يبدو منخفضًا جدًا (${p.replace(" SAR", " ريال")}). راجعه قبل الإنشاء.`],
+  [/^e\.g\. (.*)$/, (m, x) => `مثلًا ${x}`],
   [/^(\d+) names imported$/, (m, n) => `تم استيراد ${n} اسم`],
   [/^(\d+) not created – (.*)$/, (m, n, r) => `لم يتم إنشاء ${n} – ${r}`],
   [/^(\d+) device\(s\) of this package are no longer in the list\.$/, (m, n) => `${n} من أجهزة هذا الباكدج لم تعد في القائمة.`],
@@ -124,6 +125,10 @@ const RULES = [
   [/^Quotation (.*#\d+#)$/, (m, q) => `عرض سعر ${q}`],
   [/^(\d+) files? have no PDF form yet – use the Word file\.$/, (m, n) => `${n} ملف ليس له نموذج PDF بعد – استخدم ملف Word.`],
   [/^📤 Send (PDF|Word) \((\d+)\)$/, (m, k, n) => `📤 إرسال ${k} (${n})`],
+  [/^([\d,.]+) SAR$/, (m, a) => `${a} ريال`],
+  [/^(.+?) · No\. ([^·]+?)( · ([\d,.]+) SAR)?$/, (m, d, no, x, a) => `${d} · رقم ${no}${a ? ` · ${a} ريال` : ""}`],
+  [/^This cannot be undone\. The Word\/PDF files already shared are not affected\.\s+Press$/,
+    () => "لا يمكن التراجع عن ذلك. ملفات Word وPDF التي أُرسلت لا تتأثر. اضغط"],
 ];
 
 function tr(text) {
