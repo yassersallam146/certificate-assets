@@ -1,9 +1,9 @@
 /* Eagle Generator – web app (phones first) */
-import { getBackend } from "./backend.js?v=15";
-import * as D from "./data.js?v=15";
-import * as E from "./engine.js?v=15";
-import { APP_VERSION } from "./config.js?v=15";
-import { drawPdf } from "./pdfdraw.js?v=15";
+import { getBackend } from "./backend.js?v=16";
+import * as D from "./data.js?v=16";
+import * as E from "./engine.js?v=16";
+import { APP_VERSION } from "./config.js?v=16";
+import { drawPdf } from "./pdfdraw.js?v=16";
 
 const $ = s => document.querySelector(s);
 const view = $("#view");
@@ -441,19 +441,11 @@ screens.done = (results = lastFiles, title = "Done", msg = lastMsg) => {
     ${results.length > 1 ? `<button class="btn sec" id="zip" style="width:100%;margin-top:10px">Download all as one ZIP</button>` : ""}
     <div class="card send">
       <h2 style="margin:0 0 4px">📤 Send to the client</h2>
-      <p class="small muted" style="margin:0 0 8px">Opens your phone's share menu with the ${pdfs.length ? "PDF" : "file"} and this message.</p>
+      <p class="small muted" style="margin:0 0 8px">Press <b>Send</b> below – your phone's share menu opens with the ${pdfs.length ? "PDF" : "file"}.</p>
       <div class="apps"><span>💬 WhatsApp</span><span>✉️ E-mail</span><span>✈️ Telegram</span><span>⋯ More</span></div>
-      <label for="msg" class="small">Message (you can edit it)</label>
-      <textarea id="msg" rows="6">${esc(msg)}</textarea>
-      <div style="display:flex;gap:8px;margin-top:8px">
-        <button class="btn sec btn-inline" id="copy">📋 Copy message</button>
-        <button class="btn sec btn-inline" id="wa">💬 WhatsApp text only</button></div>
     </div>`;
   view.querySelectorAll("[data-k]").forEach(b => (b.onclick = () => open((b.dataset.k === "pdf" ? pdfs : words)[+b.dataset.i])));
-  const txt = () => ($("#msg") ? $("#msg").value.trim() : "");
-  $("#shareword").onclick = () => share(words, title, txt());
-  $("#copy").onclick = async () => { try { await navigator.clipboard.writeText(txt()); toast("Message copied"); } catch { toast("Select the message and copy it", true); } };
-  $("#wa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(txt()), "_blank");
+  $("#shareword").onclick = () => share(words, title);
   $("#zip") && ($("#zip").onclick = async () => {
     const z = new window.JSZip(); (pdfs.length ? pdfs : words).forEach(f => z.file(f.name, f));
     download(new File([await z.generateAsync({ type: "blob" })], `Eagle_${today()}.zip`, { type: "application/zip" }));
@@ -461,7 +453,7 @@ screens.done = (results = lastFiles, title = "Done", msg = lastMsg) => {
   const main = pdfs.length ? pdfs : words;
   bar(`<button class="btn sec" id="home">Home</button><button class="btn green" id="share">📤 Send ${pdfs.length ? "PDF" : "Word"}${main.length > 1 ? ` (${main.length})` : ""}</button>`);
   $("#home").onclick = () => go("home");
-  $("#share").onclick = () => share(main, title, txt());
+  $("#share").onclick = () => share(main, title);
 };
 function open(file) {                       // show the file (PDF opens in the phone's viewer)
   const url = URL.createObjectURL(file);
